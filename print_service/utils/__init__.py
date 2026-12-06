@@ -22,6 +22,7 @@ from print_service.models import File as FileModel
 from print_service.models import PrintFact
 from print_service.settings import Settings, get_settings
 
+
 settings: Settings = get_settings()
 
 

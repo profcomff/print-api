@@ -17,6 +17,7 @@ from print_service.routes.user import router as user_router
 from print_service.settings import Settings, get_settings
 from print_service.utils import active_files
 
+
 settings: Settings = get_settings()
 logger = getLogger(__name__)
 

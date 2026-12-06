@@ -24,6 +24,7 @@ from print_service.schema import BaseModel
 from print_service.settings import Settings, get_settings
 from print_service.utils import active_files, get_file
 
+
 logger = logging.getLogger(__name__)
 settings: Settings = get_settings()
 router = APIRouter()

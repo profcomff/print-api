@@ -4,6 +4,7 @@ from fastapi import Depends, Header, HTTPException
 from print_service.rate_limit import check_limit
 from print_service.settings import get_settings
 
+
 session = UnionAuth(allow_none=False, auto_error=True)
 terminal_session = UnionAuth(scopes=['print.file.read'], allow_none=False, auto_error=True)
 

@@ -55,6 +55,7 @@ jobs:
 
       - name: Build coverage file
         run: |
+          set -o pipefail
           pytest --junitxml=pytest.xml --cov-report=term-missing:skip-covered --cov=print_service tests/ | tee pytest-coverage.txt
 
       - name: Print report
@@ -92,6 +93,8 @@ jobs:
           requirementsFiles: "requirements.txt requirements.dev.txt"
 
       - uses: psf/black@stable
+        with:
+          use_pyproject: true
 
       - name: Comment if linting failed
         if: ${{ failure() }}

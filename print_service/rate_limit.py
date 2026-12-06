@@ -9,12 +9,14 @@ from starlette.responses import JSONResponse
 
 from print_service.settings import get_settings
 
+
 settings = get_settings()
 # The application and limiter share one connection pool. Each increment commits
 # separately, including when authentication or the subsequent job request fails.
 engine = create_engine(str(settings.DB_DSN), pool_pre_ping=True)
 
-_INCREMENT = text("""
+_INCREMENT = text(
+    """
     INSERT INTO print_rate_limit AS counter (key, hits, expires_at)
     VALUES (:key, 1, statement_timestamp() + interval '1 minute')
     ON CONFLICT (key) DO UPDATE SET
@@ -23,14 +25,17 @@ _INCREMENT = text("""
         expires_at = CASE WHEN counter.expires_at <= statement_timestamp() THEN EXCLUDED.expires_at
                           ELSE counter.expires_at END
     RETURNING hits, ceil(extract(epoch FROM expires_at - statement_timestamp()))::integer
-""")
+"""
+)
 
-_CLEANUP = text("""
+_CLEANUP = text(
+    """
     DELETE FROM print_rate_limit WHERE key IN (
         SELECT key FROM print_rate_limit WHERE expires_at <= statement_timestamp()
         ORDER BY expires_at LIMIT 256 FOR UPDATE SKIP LOCKED
     )
-""")
+"""
+)
 
 
 def increment(key: str, limit: int):

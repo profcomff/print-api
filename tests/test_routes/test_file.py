@@ -7,6 +7,7 @@ from print_service.models import File
 from print_service.settings import get_settings
 from print_service.utils import checking_for_pdf, get_file
 
+
 url = '/file'
 settings = get_settings()
 settings.STATIC_FOLDER = './static'

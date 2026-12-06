@@ -4,6 +4,7 @@ from starlette import status
 from print_service.models import UnionMember
 from print_service.settings import get_settings
 
+
 url: str = '/is_union_member'
 settings = get_settings()
 

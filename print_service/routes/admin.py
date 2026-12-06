@@ -9,6 +9,7 @@ from print_service.exceptions import TerminalTokenNotFound
 from print_service.schema import BaseModel
 from print_service.settings import Settings, get_settings
 
+
 logger = logging.getLogger(__name__)
 settings: Settings = get_settings()
 router = APIRouter()

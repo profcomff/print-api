@@ -15,6 +15,7 @@ from print_service.routes.auth import membership_reader
 from print_service.schema import BaseModel
 from print_service.settings import get_settings
 
+
 logger = logging.getLogger(__name__)
 router = APIRouter()
 settings = get_settings()

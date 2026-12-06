@@ -74,6 +74,8 @@ jobs:
             --rm \
             --network=web \
             --workdir="/" \
+            --env PYTHONPATH=/app \
+            --env STATIC_FOLDER=/app/static \
             --env DB_DSN=${{ secrets.DB_DSN }} \
             --name ${{ env.CONTAITER_NAME }}_migration \
             ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:test \
@@ -149,6 +151,8 @@ jobs:
             --rm \
             --network=web \
             --workdir="/" \
+            --env PYTHONPATH=/app \
+            --env STATIC_FOLDER=/app/static \
             --env DB_DSN=${{ secrets.DB_DSN }} \
             --name ${{ env.CONTAITER_NAME }}_migration \
             ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest \

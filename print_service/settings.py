@@ -4,7 +4,7 @@ from functools import lru_cache
 from typing import List
 
 from auth_lib.fastapi import UnionAuthSettings
-from pydantic import AnyUrl, ConfigDict, DirectoryPath, PostgresDsn, RedisDsn
+from pydantic import AnyUrl, ConfigDict, DirectoryPath, PositiveInt, PostgresDsn, RedisDsn
 from pydantic_settings import BaseSettings
 
 
@@ -19,7 +19,12 @@ class Settings(UnionAuthSettings, BaseSettings):
     MAX_SIZE: int = 26214400  # Максимальный размер файла в байтах
     MAX_PAGE_COUNT: int = 50
     STORAGE_TIME: int = 7 * 24  # Время хранения файла в часах
-    STATIC_FOLDER: DirectoryPath | None = None
+    STATIC_FOLDER: DirectoryPath = 'static'
+
+    REQUESTS_PER_IP: PositiveInt = 240
+    REQUESTS_PER_ACTOR: PositiveInt = 40
+    REQUESTS_PER_TERMINAL: PositiveInt = 60
+    MEMBERSHIP_CHECKS_PER_ACTOR: PositiveInt = 6
 
     ALLOW_STUDENT_NUMBER: bool = False
 

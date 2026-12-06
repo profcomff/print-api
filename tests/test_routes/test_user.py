@@ -1,11 +1,8 @@
-import json
-
 import pytest
 from starlette import status
 
 from print_service.models import UnionMember
 from print_service.settings import get_settings
-
 
 url: str = '/is_union_member'
 settings = get_settings()
@@ -39,7 +36,7 @@ def test_post_success(client, dbsession):
             }
         ],
     }
-    res = client.post(url, data=json.dumps(body))
+    res = client.post(url, json=body)
     assert res.status_code == status.HTTP_200_OK
     dbsession.query(UnionMember).filter(
         UnionMember.surname == body['users'][0]['username'],

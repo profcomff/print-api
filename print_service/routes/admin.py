@@ -9,7 +9,6 @@ from print_service.exceptions import TerminalTokenNotFound
 from print_service.schema import BaseModel
 from print_service.settings import Settings, get_settings
 
-
 logger = logging.getLogger(__name__)
 settings: Settings = get_settings()
 router = APIRouter()
@@ -45,7 +44,8 @@ class InstantCommandSender:
 
 @router.post("/update")
 async def manual_update_terminal(
-    input: UpdateInput, user=Depends(UnionAuth(scopes=["print.terminal.service"]))
+    input: UpdateInput,
+    user=Depends(UnionAuth(scopes=["print.terminal.service"], auto_error=True, allow_none=False)),
 ):
     logger.info(f"User {user} updated terminal")
     sender = InstantCommandSender()
@@ -58,7 +58,8 @@ async def manual_update_terminal(
 
 @router.post("/reboot")
 async def reboot_terminal(
-    input: RebootInput, user=Depends(UnionAuth(scopes=["print.terminal.service"]))
+    input: RebootInput,
+    user=Depends(UnionAuth(scopes=["print.terminal.service"], auto_error=True, allow_none=False)),
 ):
     logger.info(f"User {user} rebooted terminal")
     sender = InstantCommandSender()

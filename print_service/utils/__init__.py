@@ -1,14 +1,14 @@
 import io
 import math
-import random
 import re
+import secrets
 from datetime import date, datetime, timedelta
 from os.path import abspath, exists
 
 from fastapi import File
 from fastapi.exceptions import HTTPException
 from PyPDF4 import PdfFileReader
-from sqlalchemy import func
+from sqlalchemy import func, select
 from sqlalchemy.orm.session import Session
 
 from print_service.exceptions import (
@@ -20,16 +20,16 @@ from print_service.exceptions import (
 from print_service.models import File
 from print_service.models import File as FileModel
 from print_service.models import PrintFact
-from print_service.routes import exc_handlers
 from print_service.settings import Settings, get_settings
-
 
 settings: Settings = get_settings()
 
 
 def generate_pin(session: Session):
+    # Serialize reservation until the row with the new PIN is committed.
+    session.execute(select(func.pg_advisory_xact_lock(0x5052494E)))
     for i in range(15):
-        pin = ''.join(random.choice(settings.PIN_SYMBOLS) for _ in range(settings.PIN_LENGTH))
+        pin = ''.join(secrets.choice(settings.PIN_SYMBOLS) for _ in range(settings.PIN_LENGTH))
         cnt = (
             session.query(File)
             .filter(
@@ -46,7 +46,7 @@ def generate_pin(session: Session):
 
 def generate_filename(original_filename: str):
     datestr = date.today().isoformat()
-    salt = ''.join(random.choice(settings.PIN_SYMBOLS) for _ in range(128))
+    salt = ''.join(secrets.choice(settings.PIN_SYMBOLS) for _ in range(128))
     ext_list = re.findall(r'\w+', original_filename.split('.')[-1])
     if not ext_list:
         raise UnprocessableFileInstance()
@@ -54,15 +54,22 @@ def generate_filename(original_filename: str):
     return f'{datestr}-{salt}.{ext}'
 
 
-def get_file(dbsession, pin: str or list[str]):
+def active_files(session):
+    cutoff = datetime.utcnow() - timedelta(hours=settings.STORAGE_TIME)
+    return session.query(FileModel).filter(FileModel.created_at >= cutoff)
+
+
+def get_file(dbsession, pin: str | list[str], *, submitter=None, job_id=None, commit=True):
     pin = [pin.upper()] if isinstance(pin, str) else tuple(p.upper() for p in pin)
+    query = active_files(dbsession)
+    if submitter is not None:
+        query = query.filter(FileModel.submitter == submitter)
+    if job_id is not None:
+        query = query.filter(FileModel.id == job_id)
     files: list[FileModel] = (
-        dbsession.query(FileModel)
-        .filter(func.upper(FileModel.pin).in_(pin))
-        .order_by(FileModel.created_at.desc())
-        .all()
+        query.filter(func.upper(FileModel.pin).in_(pin)).order_by(FileModel.created_at.desc()).all()
     )
-    if len(pin) != len(files):
+    if {f.pin.upper() for f in files} != set(pin) or len(pin) != len(files):
         raise FileNotFound(len(pin) - len(files))
 
     result = []
@@ -81,12 +88,11 @@ def get_file(dbsession, pin: str or list[str]):
                 },
             }
         )
-        _, number_of_pages = checking_for_pdf(f)
-        if f.flatten_pages:
-            if number_of_pages > max(f.flatten_pages):
-                raise InvalidPageRequest()
+        if f.flatten_pages and f.number_of_pages < max(f.flatten_pages):
+            raise InvalidPageRequest()
         file_model = PrintFact(file_id=f.id, owner_id=f.owner_id, sheets_used=f.sheets_count)
         dbsession.add(file_model)
+    if commit:
         dbsession.commit()
     return result
 

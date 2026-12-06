@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 from datetime import datetime
 
-from sqlalchemy import Column, DateTime, Integer, String
+from sqlalchemy import BigInteger, Column, DateTime, Integer, String
 from sqlalchemy.ext.declarative import as_declarative
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql.schema import ForeignKey
@@ -13,6 +13,14 @@ from sqlalchemy.sql.sqltypes import Boolean
 @as_declarative()
 class Model:
     pass
+
+
+class PrintRateLimit(Model):
+    __tablename__ = 'print_rate_limit'
+
+    key: Mapped[str] = mapped_column(String, primary_key=True)
+    hits: Mapped[int] = mapped_column(BigInteger)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 
 
 class UnionMember(Model):
@@ -31,6 +39,8 @@ class File(Model):
     __tablename__ = 'file'
 
     id: Mapped[int] = Column(Integer, primary_key=True)
+    submitter: Mapped[str | None] = mapped_column(String)
+    qr_grant_hash: Mapped[str | None] = mapped_column(String)
     pin: Mapped[str] = Column(String, nullable=False)
     file: Mapped[str] = Column(String, nullable=False)
     owner_id: Mapped[int] = Column(Integer, ForeignKey('union_member.id'), nullable=False)

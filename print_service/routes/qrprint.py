@@ -1,22 +1,28 @@
 import json
 import logging
-import random
+import re
+import secrets
 from asyncio import sleep
 from datetime import datetime, timedelta
+from hashlib import sha256
 from typing import Set
 
 from auth_lib.aiomethods import AsyncAuthLib
-from fastapi import APIRouter, Header, WebSocket, WebSocketException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, WebSocket, WebSocketException
+from fastapi.security import APIKeyHeader
 from fastapi_sqlalchemy import db
 from pydantic import Field
 from redis import Redis
+from sqlalchemy import func
 from starlette.status import WS_1000_NORMAL_CLOSURE
 from typing_extensions import Annotated
 
 from print_service.exceptions import TerminalQRNotFound
+from print_service.models import File
+from print_service.routes.auth import session, submitter
 from print_service.schema import BaseModel
 from print_service.settings import Settings, get_settings
-from print_service.utils import get_file
+from print_service.utils import active_files, get_file
 
 
 logger = logging.getLogger(__name__)
@@ -35,16 +41,46 @@ class InstantPrintSender:
         settings = settings or get_settings()
         self.redis: Redis = Redis.from_url(str(settings.REDIS_DSN))
 
-    def send(self, qr_token: str, files: list[str]):
-        terminal = self.redis.get(qr_token)
-        if not terminal:
+    def send(self, qr_token: str, files: list[str], *, identity=None, grant=None):
+        job_id = None
+        if grant is not None:
+            job = (
+                active_files(db.session)
+                .filter(
+                    File.qr_grant_hash == sha256(grant.encode()).hexdigest(),
+                    func.upper(File.pin) == next(iter(files)).upper(),
+                )
+                .one_or_none()
+            )
+            if job is None:
+                raise HTTPException(403, 'Invalid job credential')
+            job_id = job.id
+        elif identity is None:
+            raise HTTPException(403, 'Session required')
+        key = 'print:qr:' + qr_token
+        terminal = self.redis.get(key)
+        if not terminal or self.redis.exists(terminal):
             return None
-        self.redis.delete(qr_token)
-        old = self.redis.get(terminal)
-        if old:
+        files = get_file(db.session, files, submitter=identity, job_id=job_id, commit=False)
+        # One QR can enqueue one job, even when two phones scan it together.
+        queued = self.redis.eval(
+            """
+            if redis.call('GET', KEYS[1]) ~= KEYS[2] or redis.call('EXISTS', KEYS[2]) == 1 then
+                return 0
+            end
+            redis.call('DEL', KEYS[1])
+            redis.call('SET', KEYS[2], ARGV[1], 'EX', ARGV[2])
+            return 1
+        """,
+            2,
+            key,
+            terminal,
+            json.dumps({'files': files}),
+            settings.QR_TOKEN_TTL + settings.QR_TOKEN_DELAY,
+        )
+        if not queued:
             return None
-        files = get_file(db.session, files)
-        self.redis.set(terminal, json.dumps({'files': files}))
+        db.session.commit()
         return files
 
 
@@ -61,20 +97,18 @@ class InstantPrintFetcher:
     def new_qr(self):
         logger.debug("Generating new QR token")
         for _ in range(5):
-            qr_token = ''.join(random.choice(self.symbols) for _ in range(self.length))
-            if not self.redis.get(qr_token):  # If this qr already exists, generate new
-                break
-        self.redis.set(
-            qr_token, self.terminal_token, ex=self.ttl + self.delay
-        )  # Send token to redis +ttl
-        return qr_token
+            qr_token = ''.join(secrets.choice(self.symbols) for _ in range(self.length))
+            if self.redis.set(
+                'print:qr:' + qr_token, self.terminal_token, nx=True, ex=self.ttl + self.delay
+            ):
+                return qr_token
+        raise RuntimeError('Could not allocate terminal QR')
 
     async def get_tasks(self) -> dict[str, list[str]]:
         until = datetime.utcnow() + timedelta(seconds=self.ttl)
         while datetime.utcnow() < until:
-            raw_value: bytes = self.redis.get(self.terminal_token)
+            raw_value: bytes = self.redis.getdel(self.terminal_token)
             if raw_value:
-                self.redis.delete(self.terminal_token)
                 break
             await sleep(0.5)
         else:
@@ -100,8 +134,7 @@ class InstantPrintFetcher:
             raise Exception("Unauthorized")
 
         # Token shouldn't be used yet
-        for key in self.redis.keys():
-            value = self.redis.get(key)
+        for key in self.redis.scan_iter(match="print:qr:*"):
             if self.redis.get(key) == self.terminal_token.encode():
                 logger.error("Token already used")
                 raise Exception("Token already used")
@@ -119,10 +152,30 @@ class InstantPrintFetcher:
 redis_conn = InstantPrintSender()
 
 
+qr_authorization = APIKeyHeader(
+    name='Authorization',
+    scheme_name='PrintQrAuthorization',
+    description='Сессия Твой ФФ или PrintJob с разрешением бота на печать одного задания.',
+    auto_error=False,
+)
+
+
+def qr_access(request: Request, authorization: str | None = Depends(qr_authorization)):
+    # A bot link delegates only QR dispatch for one job. All other clients use a session.
+    if authorization and authorization.startswith('PrintJob '):
+        grant = authorization.removeprefix('PrintJob ')
+        if not re.fullmatch(r'[A-Za-z0-9_-]{43}', grant):
+            raise HTTPException(403, 'Invalid job credential')
+        return {'grant': grant}
+    return {'identity': submitter(session(request), request.headers.get('X-Print-Actor'))}
+
+
 @router.post("")
-async def instant_print(options: InstantPrintCreate):
+async def instant_print(options: InstantPrintCreate, access=Depends(qr_access)):
+    if 'grant' in access and len(options.files) != 1:
+        raise HTTPException(403, 'Single job credential')
     options.qr_token = options.qr_token.removeprefix(str(settings.QR_TOKEN_PREFIX))
-    if redis_conn.send(**options.model_dump()):
+    if redis_conn.send(**options.model_dump(), **access):
         return {'status': 'ok'}
     raise TerminalQRNotFound()
 
@@ -132,14 +185,13 @@ async def instant_print_terminal_connection(
     websocket: WebSocket,
     authorization: str = Header(),
 ):
-    await websocket.accept()
     logger.debug("Websocket connection started")
     manager = InstantPrintFetcher(authorization.removeprefix("token "))
     try:
         await manager.check_token()
-    except Exception as e:
-        await websocket.send_text(json.dumps({"error": e.args[0]}))
+    except Exception:
         raise WebSocketException(WS_1000_NORMAL_CLOSURE, "Auth error")
+    await websocket.accept()
     logger.debug("Websocket token checked")
 
     await websocket.send_text(json.dumps({"qr_token": str(settings.QR_TOKEN_PREFIX) + manager.new_qr()}))

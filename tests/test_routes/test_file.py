@@ -1,5 +1,3 @@
-import json
-
 import pytest
 from fastapi import HTTPException
 from starlette import status
@@ -23,7 +21,7 @@ def test_post_success(union_member_user, client, dbsession):
         "source": "webapp",
         "options": {"pages": "", "copies": 1, "two_sided": False},
     }
-    res = client.post(url, data=json.dumps(body))
+    res = client.post(url, json=body)
     assert res.status_code == status.HTTP_200_OK
     db_file = dbsession.query(File).filter(File.pin == res.json()['pin']).one_or_none()
     assert db_file is not None
@@ -34,7 +32,7 @@ def test_post_success(union_member_user, client, dbsession):
         "filename": "filename2.pdf",
         "options": {"pages": "", "copies": 1, "two_sided": False},
     }
-    res2 = client.post(url, data=json.dumps(body2))
+    res2 = client.post(url, json=body2)
     assert res2.status_code == status.HTTP_200_OK
     db_file2 = dbsession.query(File).filter(File.pin == res2.json()['pin']).one_or_none()
     assert db_file2 is not None
@@ -52,7 +50,7 @@ def test_post_unauthorized_user(client):
         "source": "vkbot",
         "options": {"pages": "", "copies": 1, "two_sided": False},
     }
-    res = client.post(url, data=json.dumps(body))
+    res = client.post(url, json=body)
     assert res.status_code == status.HTTP_403_FORBIDDEN
 
 
@@ -173,13 +171,13 @@ def test_incorrect_filename(union_member_user, client, dbsession):
         "filename": "&^$%#**$@)(",
         "options": {"pages": "", "copies": 1, "two_sided": False},
     }
-    res1 = client.post(url, data=json.dumps(body1))
+    res1 = client.post(url, json=body1)
     assert res1.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
-    res2 = client.post(url, data=json.dumps(body2))
+    res2 = client.post(url, json=body2)
     assert res2.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
-    res3 = client.post(url, data=json.dumps(body3))
+    res3 = client.post(url, json=body3)
     assert res3.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
-    res4 = client.post(url, data=json.dumps(body4))
+    res4 = client.post(url, json=body4)
     assert res4.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
 
 

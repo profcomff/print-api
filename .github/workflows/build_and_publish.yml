@@ -74,6 +74,8 @@ jobs:
             --rm \
             --network=web \
             --workdir="/" \
+            --env PYTHONPATH=/app \
+            --env STATIC_FOLDER=/app/static \
             --env DB_DSN=${{ secrets.DB_DSN }} \
             --name ${{ env.CONTAITER_NAME }}_migration \
             ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:test \
@@ -106,6 +108,11 @@ jobs:
             --env SECRET_KEY='${{ secrets.SECRET_KEY }}' \
             --env PIN_SYMBOLS=0123456789 \
             --env PIN_LENGTH=6 \
+            --env FORWARDED_ALLOW_IPS='${{ vars.FORWARDED_ALLOW_IPS || '127.0.0.1' }}' \
+            --env REQUESTS_PER_IP='${{ vars.REQUESTS_PER_IP || '240' }}' \
+            --env REQUESTS_PER_ACTOR='${{ vars.REQUESTS_PER_ACTOR || '40' }}' \
+            --env REQUESTS_PER_TERMINAL='${{ vars.REQUESTS_PER_TERMINAL || '60' }}' \
+            --env MEMBERSHIP_CHECKS_PER_ACTOR='${{ vars.MEMBERSHIP_CHECKS_PER_ACTOR || '6' }}' \
             --env QR_TOKEN_PREFIX='https://printer.ui.test.profcomff.com#' \
             --env GUNICORN_CMD_ARGS='--log-config  logging_test.conf' \
             --env ALLOW_STUDENT_NUMBER=true \
@@ -144,6 +151,8 @@ jobs:
             --rm \
             --network=web \
             --workdir="/" \
+            --env PYTHONPATH=/app \
+            --env STATIC_FOLDER=/app/static \
             --env DB_DSN=${{ secrets.DB_DSN }} \
             --name ${{ env.CONTAITER_NAME }}_migration \
             ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest \
@@ -176,6 +185,11 @@ jobs:
             --env SECRET_KEY='${{ secrets.SECRET_KEY }}' \
             --env PIN_SYMBOLS=0123456789 \
             --env PIN_LENGTH=6 \
+            --env FORWARDED_ALLOW_IPS='${{ vars.FORWARDED_ALLOW_IPS || '127.0.0.1' }}' \
+            --env REQUESTS_PER_IP='${{ vars.REQUESTS_PER_IP || '240' }}' \
+            --env REQUESTS_PER_ACTOR='${{ vars.REQUESTS_PER_ACTOR || '40' }}' \
+            --env REQUESTS_PER_TERMINAL='${{ vars.REQUESTS_PER_TERMINAL || '60' }}' \
+            --env MEMBERSHIP_CHECKS_PER_ACTOR='${{ vars.MEMBERSHIP_CHECKS_PER_ACTOR || '6' }}' \
             --env QR_TOKEN_PREFIX='https://app.profcomff.com/apps#' \
             --env GUNICORN_CMD_ARGS='--log-config  logging_prod.conf' \
             --env ALLOW_STUDENT_NUMBER=true \

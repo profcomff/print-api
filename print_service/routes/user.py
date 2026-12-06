@@ -11,6 +11,7 @@ from sqlalchemy import and_, func, or_
 from print_service import __version__
 from print_service.exceptions import UnionStudentDuplicate, UserNotFound
 from print_service.models import UnionMember
+from print_service.routes.auth import membership_reader
 from print_service.schema import BaseModel
 from print_service.settings import get_settings
 
@@ -40,6 +41,7 @@ class UpdateUserList(BaseModel):
 @router.get(
     '/is_union_member',
     status_code=202,
+    dependencies=[Depends(membership_reader)],
     responses={
         404: {'detail': 'User not found'},
     },
@@ -80,7 +82,13 @@ async def check_union_member(
 @router.post('/is_union_member')
 def update_list(
     input: UpdateUserList,
-    user=Depends(UnionAuth(scopes=["print.user.create", "print.user.update", "print.user.delete"])),
+    user=Depends(
+        UnionAuth(
+            scopes=["print.user.create", "print.user.update", "print.user.delete"],
+            auto_error=True,
+            allow_none=False,
+        )
+    ),
 ):
     """Обновляет данные существующего пользователя или добавляет нового, если его нет."""
     logger.info(f"User {user} updated list")

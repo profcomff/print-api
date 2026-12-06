@@ -1,5 +1,3 @@
-import json
-
 import pytest
 from starlette import status
 
@@ -39,7 +37,7 @@ def test_post_success(client, dbsession):
             }
         ],
     }
-    res = client.post(url, data=json.dumps(body))
+    res = client.post(url, json=body)
     assert res.status_code == status.HTTP_200_OK
     dbsession.query(UnionMember).filter(
         UnionMember.surname == body['users'][0]['username'],
